@@ -1,0 +1,6 @@
+---
+# actionlint does not know GitHub's ubuntu-26.04 images yet.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
+    - ubuntu-26.04-arm
