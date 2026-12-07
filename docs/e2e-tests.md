@@ -19,6 +19,12 @@ Requirements:
 - [`buildctl`](https://github.com/moby/buildkit/releases) in your `PATH` (`brew install buildkit` on macOS).
 - [Graphviz](https://graphviz.org/download/), `dib build` uses `dot` to render the graph of the report.
 
+On Linux, `buildctl` can also come from the stack's BuildKit image, as in CI, once `make e2e.up` has started it:
+
+```shell
+docker compose --file test/e2e/compose.yaml cp buildkitd:/usr/bin/buildctl ~/.local/bin/buildctl
+```
+
 ```shell
 make e2e.up    # start buildkitd (tcp://127.0.0.1:1234) and a registry (localhost:5000)
 make e2e       # run the scenarios
