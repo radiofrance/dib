@@ -63,7 +63,7 @@ jobs:
 
   e2e:
     name: Run end-to-end tests
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     env:
       BUILDKIT_HOST: tcp://127.0.0.1:1234
       DIB_E2E_REGISTRY: localhost:5000
