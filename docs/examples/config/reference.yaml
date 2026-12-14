@@ -126,6 +126,8 @@ buildkit:
 
       # YAML string to override container specifications.
       # This allows fine-grained control over the build container resources, security context, etc.
+      # It is merged like `kubectl patch`: lists with a merge key, such as volumeMounts or env, are merged on that key,
+      # and the other lists are replaced.
       # Default: ""
       container_override: |
         resources:
@@ -138,6 +140,8 @@ buildkit:
 
       # YAML string to override pod specifications.
       # This allows setting affinity, tolerations, node selectors, etc.
+      # It is merged like `kubectl patch`: lists with a merge key, such as volumes or containers, are merged on that key,
+      # and the other lists are replaced.
       # Default: ""
       pod_template_override: |
         spec:

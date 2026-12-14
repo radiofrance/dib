@@ -195,3 +195,132 @@ func Test_MonitorPod_Disruption(t *testing.T) {
 		})
 	}
 }
+
+func Test_MergeObjectWithYaml_Container(t *testing.T) {
+	t.Parallel()
+
+	base := func() corev1.Container {
+		return corev1.Container{
+			Name:  "buildkit",
+			Image: "moby/buildkit",
+			Args:  []string{"build"},
+			Env:   []corev1.EnvVar{{Name: "DOCKER_CONFIG", Value: "/buildkit/.docker"}},
+			VolumeMounts: []corev1.VolumeMount{
+				{Name: "docker-config", MountPath: "/buildkit/.docker", ReadOnly: true},
+			},
+		}
+	}
+
+	tests := []struct {
+		name     string
+		override string
+		check    func(t *testing.T, c corev1.Container)
+	}{
+		{
+			name:     "empty override keeps the object",
+			override: "",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.Equal(t, base(), c)
+			},
+		},
+		{
+			name:     "fields are set, others are kept",
+			override: "resources:\n  limits:\n    cpu: \"2\"\n",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.Equal(t, "2", c.Resources.Limits.Cpu().String())
+				assert.Equal(t, base().VolumeMounts, c.VolumeMounts)
+				assert.Equal(t, "moby/buildkit", c.Image)
+			},
+		},
+		{
+			name:     "volume mounts are added to the existing ones",
+			override: "volumeMounts:\n- name: ssh-key\n  mountPath: /ssh\n",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.ElementsMatch(t, []corev1.VolumeMount{
+					{Name: "docker-config", MountPath: "/buildkit/.docker", ReadOnly: true},
+					{Name: "ssh-key", MountPath: "/ssh"},
+				}, c.VolumeMounts)
+			},
+		},
+		{
+			name:     "environment variables are added to the existing ones",
+			override: "env:\n- name: FOO\n  value: bar\n",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.ElementsMatch(t, []corev1.EnvVar{
+					{Name: "DOCKER_CONFIG", Value: "/buildkit/.docker"},
+					{Name: "FOO", Value: "bar"},
+				}, c.Env)
+			},
+		},
+		{
+			name:     "lists without a merge key are replaced",
+			override: "args: [\"debug\"]\n",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.Equal(t, []string{"debug"}, c.Args)
+			},
+		},
+		{
+			name:     "a list can still be replaced with the $patch directive",
+			override: "volumeMounts:\n- $patch: replace\n- name: ssh-key\n  mountPath: /ssh\n",
+			check: func(t *testing.T, c corev1.Container) {
+				t.Helper()
+				assert.Equal(t, []corev1.VolumeMount{{Name: "ssh-key", MountPath: "/ssh"}}, c.VolumeMounts)
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			container := base()
+			err := k8sutils.MergeObjectWithYaml(&container, tt.override)
+			require.NoError(t, err)
+			tt.check(t, container)
+		})
+	}
+}
+
+func Test_MergeObjectWithYaml_PodKeepsContainers(t *testing.T) {
+	t.Parallel()
+
+	pod := corev1.Pod{
+		Spec: corev1.PodSpec{
+			Containers: []corev1.Container{{Name: "buildkit", Image: "moby/buildkit"}},
+			Volumes:    []corev1.Volume{{Name: "docker-config"}},
+		},
+	}
+
+	override := `
+spec:
+  nodeSelector:
+    pool: build
+  containers:
+  - name: buildkit
+    imagePullPolicy: Always
+  volumes:
+  - name: ssh-key
+`
+	err := k8sutils.MergeObjectWithYaml(&pod, override)
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]string{"pool": "build"}, pod.Spec.NodeSelector)
+	require.Len(t, pod.Spec.Containers, 1)
+	assert.Equal(t, "moby/buildkit", pod.Spec.Containers[0].Image)
+	assert.Equal(t, corev1.PullAlways, pod.Spec.Containers[0].ImagePullPolicy)
+	assert.ElementsMatch(t, []corev1.Volume{{Name: "docker-config"}, {Name: "ssh-key"}}, pod.Spec.Volumes)
+}
+
+func Test_MergeObjectWithYaml_InvalidYaml(t *testing.T) {
+	t.Parallel()
+
+	container := corev1.Container{Name: "buildkit"}
+	err := k8sutils.MergeObjectWithYaml(&container, "volumeMounts: [")
+	require.Error(t, err)
+	assert.Equal(t, "buildkit", container.Name)
+}

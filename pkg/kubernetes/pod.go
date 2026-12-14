@@ -2,9 +2,11 @@ package kubernetes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/radiofrance/dib/pkg/types"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/rand"
+	"k8s.io/apimachinery/pkg/util/strategicpatch"
 	"k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes"
@@ -215,21 +218,49 @@ func UniquePodNameWithImage(identifier string, imageName string) func() string {
 	}
 }
 
-// MergeObjectWithYaml unmarshalls the YAML from the yamlOverride argument into the provided object.
-// The `obj` argument typically is a pointer to a kubernetes type (with `json` tags).
-// Existing values inside the `obj` will be erased if the YAML explicitly overrides it.
-// All values within the object that are not explicitly overridden will not be modified.
+// MergeObjectWithYaml merges the YAML from the yamlOverride argument into the provided object,
+// with the strategic merge patch semantics of `kubectl patch`.
+// The `obj` argument must be a pointer to a kubernetes type (with `json` tags and patch strategies).
+// Values explicitly set in the YAML replace the existing ones, and the other values are kept.
+// Lists with a merge key are merged on that key: for instance, volume mounts are added to the
+// existing ones, and an environment variable replaces the one with the same name.
+// Other lists, such as args, are replaced. A `$patch: replace` item replaces any list.
 func MergeObjectWithYaml(obj any, yamlOverride string) error {
 	if yamlOverride == "" {
 		return nil
 	}
 
-	decoder := yaml.NewYAMLOrJSONDecoder(strings.NewReader(yamlOverride), 1024)
+	var override map[string]any
 
-	err := decoder.Decode(&obj)
+	err := yaml.NewYAMLOrJSONDecoder(strings.NewReader(yamlOverride), 1024).Decode(&override)
 	if err != nil {
 		return fmt.Errorf("invalid yaml override for type %T: %w", obj, err)
 	}
+
+	patch, err := json.Marshal(override)
+	if err != nil {
+		return fmt.Errorf("invalid yaml override for type %T: %w", obj, err)
+	}
+
+	original, err := json.Marshal(obj)
+	if err != nil {
+		return fmt.Errorf("cannot encode object of type %T: %w", obj, err)
+	}
+
+	merged, err := strategicpatch.StrategicMergePatch(original, patch, obj)
+	if err != nil {
+		return fmt.Errorf("invalid yaml override for type %T: %w", obj, err)
+	}
+
+	// Decode into a new value: decoding into obj would keep the fields the patch removed.
+	result := reflect.New(reflect.TypeOf(obj).Elem())
+
+	err = json.Unmarshal(merged, result.Interface())
+	if err != nil {
+		return fmt.Errorf("cannot decode merged object of type %T: %w", obj, err)
+	}
+
+	reflect.ValueOf(obj).Elem().Set(result.Elem())
 
 	return nil
 }
