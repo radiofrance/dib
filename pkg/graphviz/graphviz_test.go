@@ -28,7 +28,6 @@ func Test_GenerateGraph(t *testing.T) {
 	err = graphviz.GenerateGraph(graph, dir)
 	require.NoError(t, err)
 	assert.FileExists(t, path.Join(dir, "dib.dot"))
-	assert.FileExists(t, path.Join(dir, "dib.png"))
 }
 
 func Test_GenerateRawOutput_EmptyDAG(t *testing.T) {

@@ -1,6 +1,7 @@
 package report_test
 
 import (
+	"os"
 	"path"
 	"regexp"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/radiofrance/dib/pkg/report"
 	"github.com/radiofrance/dib/pkg/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 var reportNameRegex = regexp.MustCompile(`[0-9]{14}`)
@@ -216,7 +218,7 @@ func TestGenerate(t *testing.T) {
 				return
 			}
 
-			graphFile := path.Join(test.args.dibReport.GetRootDir(), "dib.png")
+			graphFile := path.Join(test.args.dibReport.GetRootDir(), "graph.html")
 			if test.wantGraph {
 				assert.FileExists(t, graphFile)
 			} else {
@@ -227,7 +229,8 @@ func TestGenerate(t *testing.T) {
 }
 
 // Not parallel: the test changes PATH.
-func TestGenerate_GraphvizNotInstalled(t *testing.T) {
+// The graph is rendered in the browser: the report must not need a dot binary in PATH.
+func TestGenerate_GraphWithoutDotBinary(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 
 	dibReport := &report.Report{
@@ -254,7 +257,11 @@ func TestGenerate_GraphvizNotInstalled(t *testing.T) {
 	graph.AddNode(newTestNode(false, false, false))
 
 	err := report.Generate(dibReport, graph)
-	assert.ErrorContains(t, err, "unable to generate graph")
+	require.NoError(t, err)
+	graphPage, err := os.ReadFile(path.Join(dibReport.GetRootDir(), "graph.html"))
+	require.NoError(t, err)
+	assert.Contains(t, string(graphPage), "digraph images {")
+	assert.FileExists(t, path.Join(dibReport.GetRootDir(), "assets", "js", "viz-global.js"))
 }
 
 func newTestNode(needsRebuild, needsTests, rebuildFailed bool) *dag.Node {
