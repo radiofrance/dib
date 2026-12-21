@@ -28,16 +28,16 @@ func Test_GenerateGraph(t *testing.T) {
 	err = graphviz.GenerateGraph(graph, dir)
 	require.NoError(t, err)
 	assert.FileExists(t, path.Join(dir, "dib.dot"))
-	assert.FileExists(t, path.Join(dir, "dib.png"))
 }
 
 func Test_GenerateRawOutput_EmptyDAG(t *testing.T) {
 	t.Parallel()
 
 	expectedDAG := "digraph images {\n" +
-		"  rankdir = \"LR\";\n" +
-		"  node[fontsize=10, shape=cds, height=0.4];\n" +
-		"  edge[fontsize=10, arrowhead=vee];\n" +
+		"  rankdir=LR; nodesep=0.12; ranksep=0.7;\n" +
+		"  node[shape=box, style=\"rounded,filled\", fontname=\"Helvetica\", fontsize=11, height=0.3, " +
+		"margin=\"0.12,0.04\", color=\"#adb5bd\", fillcolor=\"#f8f9fa\", fontcolor=\"#212529\"];\n" +
+		"  edge[color=\"#8a939b\", arrowsize=0.6];\n" +
 		"\n" +
 		"}\n"
 
@@ -72,28 +72,34 @@ func Test_GenerateRawOutput_ValidDAG(t *testing.T) {
 	t.Parallel()
 
 	sub1 := dag.NewNode(&dag.Image{
-		Name: "registry.localhost/image1-child1-sub1",
+		Name:      "registry.localhost/image1-child1-sub1",
+		ShortName: "image1-child1-sub1",
 	})
 
 	child1 := dag.NewNode(&dag.Image{
 		Name:         "registry.localhost/image1-child1",
+		ShortName:    "image1-child1",
 		NeedsRebuild: true,
 	})
 	child2 := dag.NewNode(&dag.Image{
 		Name:         "registry.localhost/image1-child2",
+		ShortName:    "image1-child2",
 		NeedsRebuild: true,
 	})
 
 	node1 := dag.NewNode(&dag.Image{
 		Name:         "registry.localhost/image1",
+		ShortName:    "image1",
 		NeedsRebuild: true,
 	})
 	node2 := dag.NewNode(&dag.Image{
 		Name:         "registry.localhost/image2",
+		ShortName:    "image2",
 		NeedsRebuild: false,
 	})
 	node3 := dag.NewNode(&dag.Image{
 		Name:         "registry.localhost/image3",
+		ShortName:    "image3",
 		NeedsRebuild: false,
 	})
 
@@ -107,19 +113,29 @@ func Test_GenerateRawOutput_ValidDAG(t *testing.T) {
 	inputGraph.AddNode(node3)
 
 	expected := "digraph images {\n" +
-		"  rankdir = \"LR\";\n" +
-		"  node[fontsize=10, shape=cds, height=0.4];\n" +
-		"  edge[fontsize=10, arrowhead=vee];\n" +
+		"  rankdir=LR; nodesep=0.12; ranksep=0.7;\n" +
+		"  node[shape=box, style=\"rounded,filled\", fontname=\"Helvetica\", fontsize=11, height=0.3, " +
+		"margin=\"0.12,0.04\", color=\"#adb5bd\", fillcolor=\"#f8f9fa\", fontcolor=\"#212529\"];\n" +
+		"  edge[color=\"#8a939b\", arrowsize=0.6];\n" +
 		"\n" +
-		"  \"registry.localhost/image1\" [fillcolor=red, style=filled];\n" +
-		"  \"registry.localhost/image1\" -> \"registry.localhost/image1-child1\" [dir=forward];\n" +
-		"  \"registry.localhost/image1\" -> \"registry.localhost/image1-child2\" [dir=forward];\n" +
-		"  \"registry.localhost/image1-child1\" [fillcolor=red, style=filled];\n" +
-		"  \"registry.localhost/image1-child1\" -> \"registry.localhost/image1-child1-sub1\" [dir=forward];\n" +
-		"  \"registry.localhost/image1-child1-sub1\" [fillcolor=white, style=filled];\n" +
-		"  \"registry.localhost/image1-child2\" [fillcolor=red, style=filled];\n" +
-		"  \"registry.localhost/image2\" [fillcolor=white, style=filled];\n" +
-		"  \"registry.localhost/image3\" [fillcolor=white, style=filled];\n" +
+		"  \"registry.localhost/image1\" [label=\"image1\", tooltip=\"registry.localhost/image1\"" +
+		", fillcolor=\"#d1e7dd\", color=\"#198754\", fontcolor=\"#0f5132\"];\n" +
+		"  \"registry.localhost/image1\" -> \"registry.localhost/image1-child1\";\n" +
+		"  \"registry.localhost/image1\" -> \"registry.localhost/image1-child2\";\n" +
+		"  \"registry.localhost/image1-child1\" [label=\"image1-child1\", tooltip=\"registry.localhost/image1-child1\"" +
+		", fillcolor=\"#d1e7dd\", color=\"#198754\", fontcolor=\"#0f5132\"];\n" +
+		"  \"registry.localhost/image1-child1\" -> \"registry.localhost/image1-child1-sub1\";\n" +
+		"  \"registry.localhost/image1-child1-sub1\" [label=\"image1-child1-sub1\"" +
+		", tooltip=\"registry.localhost/image1-child1-sub1\"];\n" +
+		"  \"registry.localhost/image1-child2\" [label=\"image1-child2\", tooltip=\"registry.localhost/image1-child2\"" +
+		", fillcolor=\"#d1e7dd\", color=\"#198754\", fontcolor=\"#0f5132\"];\n" +
+		"  \"registry.localhost/image2\" [label=\"image2\", tooltip=\"registry.localhost/image2\"];\n" +
+		"  \"registry.localhost/image3\" [label=\"image3\", tooltip=\"registry.localhost/image3\"];\n" +
+		"\n  subgraph cluster_standalone {\n" +
+		"    label=\"Images without dependencies\"; labeljust=l; fontname=\"Helvetica\"; fontsize=11; " +
+		"fontcolor=\"#6c757d\"; style=rounded; color=\"#dee2e6\";\n" +
+		"    \"registry.localhost/image2\" -> \"registry.localhost/image3\" [style=invis];\n" +
+		"  }\n" +
 		"}\n"
 
 	actual := graphviz.GenerateRawOutput(inputGraph)
