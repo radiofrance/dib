@@ -69,7 +69,7 @@ func Generate(dibReport *Report, dag *dag.DAG) error {
 		return fmt.Errorf("unable to create report folder: %w", err)
 	}
 
-	// Graphviz is optional: with --no-graph, don't run it.
+	// The graph is optional: with --no-graph, don't generate it.
 	if dibReport.Options.WithGraph {
 		err = graphviz.GenerateGraph(dag, dibReport.GetRootDir())
 		if err != nil {
@@ -141,7 +141,7 @@ func renderTemplates(dibReport *Report, dag *dag.DAG) error {
 
 	// Generate graph.html
 	if dibReport.Options.WithGraph {
-		err := dibReport.renderTemplate("graph", dibReport.Options, nil)
+		err := dibReport.renderTemplate("graph", dibReport.Options, graphviz.GenerateRawOutput(dag))
 		if err != nil {
 			return err
 		}

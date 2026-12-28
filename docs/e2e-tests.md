@@ -17,7 +17,6 @@ Requirements:
 
 - Docker, to run the stack.
 - [`buildctl`](https://github.com/moby/buildkit/releases) in your `PATH` (`brew install buildkit` on macOS).
-- [Graphviz](https://graphviz.org/download/), `dib build` uses `dot` to render the graph of the report.
 
 On Linux, `buildctl` can also come from the stack's BuildKit image, as in CI, once `make e2e.up` has started it:
 
